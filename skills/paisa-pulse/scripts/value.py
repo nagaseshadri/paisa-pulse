@@ -19,18 +19,24 @@ import argparse, json, re, sys
 
 VERSION = "0.1.0"
 BUCKET = {"equity": "stock", "etf": "stock", "reit": "stock", "demat_mf": "mf", "mf": "mf",
-          "bond": "bond", "sgb": "bond", "gsec": "bond"}
+          "bond": "bond", "sgb": "bond", "gsec": "bond", "nps": "nps"}
 MANUAL = {"bank": "sa", "nps": "nps", "vehicle": "vehicle"}   # every other manual kind counts as "other"
-LINE = re.compile(r"^`*\s*(IN[A-Z0-9]{10})\s+(-|\d[\d.]*)(?:\s+(\d{4}-\d{2}-\d{2}|-))?(?:\s+(nse|bse|amfi))?\b")
+# One price per ISIN. WebFetch sometimes rewords the response ("- ISIN: price (NSE, date)", "ISIN at price"),
+# so read any ISIN followed closely by a number; date and source are optional.
+PRICE = re.compile(r"\b(IN[A-Z0-9]{10})\b[^0-9A-Z\n]{0,8}?(?:(-)(?![\d])|(\d+(?:,\d{2,3})*(?:\.\d+)?))((?:(?!IN[A-Z0-9]{10})[^\n;]){0,40})")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+SRC = re.compile(r"\b(nse|bse|amfi)\b", re.I)
 JUMP = 0.5   # a market price more than 50% away from the statement / last price is not trusted
 
 
 def read_prices(text):
     out = {}
-    for line in text.splitlines():
-        m = LINE.match(line.strip())
-        if m and m.group(2) != "-":
-            out[m.group(1)] = (float(m.group(2)), m.group(3) if m.group(3) not in (None, "-") else None, m.group(4) or "?")
+    for m in PRICE.finditer(text):
+        isin, dash, num, tail = m.groups()
+        if dash or not num or isin in out:
+            continue
+        d, src = DATE.search(tail), SRC.search(tail)
+        out[isin] = (float(num.replace(",", "")), d.group(0) if d else None, src.group(1).lower() if src else "web")
     return out
 
 
@@ -38,11 +44,11 @@ def value_items(items, prices, prev):
     rows, notes = [], {"missing": [], "suspect": []}
     last = {r["isin"]: r for r in (prev or {}).get("holdings", [])}
     for it in items:
-        isin, qty = it["isin"], it.get("qty") or 0
+        isin, qty = it.get("isin"), it.get("qty") or 0
         ref = it.get("cas_price")
         p = prices.get(isin)
         price, date, src = (p if p else (None, None, None))
-        if price is not None and ref and abs(price / ref - 1) > JUMP and not (isin in last and last[isin].get("src") in ("nse", "bse", "amfi") and abs(price / last[isin]["price"] - 1) <= JUMP):
+        if price is not None and ref and abs(price / ref - 1) > JUMP and not (isin in last and last[isin].get("src") in ("nse", "bse", "amfi", "web") and abs(price / last[isin]["price"] - 1) <= JUMP):
             notes["suspect"].append(it.get("name") or isin)
             price = None
         if price is None:
@@ -50,7 +56,7 @@ def value_items(items, prices, prev):
                 price, date, src = last[isin]["price"], last[isin].get("date"), last[isin]["src"] + "-held"
             else:
                 price, date, src = ref, it.get("cas_date"), "cas"
-            if p is None:
+            if p is None and isin:
                 notes["missing"].append(it.get("name") or isin)
         val = round(qty * price, 2) if price is not None else (it.get("cas_value") or 0)
         rows.append({"isin": isin, "name": (it.get("name") or "")[:60], "kind": it["kind"], "qty": qty,
@@ -75,14 +81,14 @@ def build(h, prices, date, now, manual=None, prev=None):
     home = sum(l["balance"] for l in loans if "home" in (l["type"] or "").lower() or "housing" in (l["type"] or "").lower())
     liab = sum(l["balance"] for l in loans) + sum(c["due"] for c in cards)
     assets = round(sum(b.values()), 2)
-    dates = sorted(r["date"] for r in rows if r["date"] and r["src"] in ("nse", "bse", "amfi"))
+    dates = sorted(r["date"] for r in rows if r["date"] and r["src"] in ("nse", "bse", "amfi", "web"))
     doc = {"date": date, "captured_at": now, "source": "Paisa Pulse: CAS holdings x public prices",
            "net_worth": round(assets - liab, 2), "assets": assets, "invested": None,
            "liabilities": round(liab, 2), "home_loan": round(home, 2), "credit_card_due": round(sum(c["due"] for c in cards), 2),
            "loans": loans, "cards": cards, **{k: round(v, 2) for k, v in b.items()}, "sa_accounts": sa_accounts,
            "holdings": rows,
            "pricing": {"version": VERSION, "statement_to": (h.get("statement") or {}).get("to"),
-                       "latest_price_date": dates[-1] if dates else None, "priced": sum(r["src"] in ("nse", "bse", "amfi") for r in rows),
+                       "latest_price_date": dates[-1] if dates else None, "priced": sum(r["src"] in ("nse", "bse", "amfi", "web") for r in rows),
                        "held": sum(r["src"].endswith("-held") for r in rows), "statement_price": sum(r["src"] == "cas" for r in rows),
                        "missing": notes["missing"][:20], "suspect": notes["suspect"][:20]}}
     if m:

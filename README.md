@@ -31,7 +31,7 @@ skills/paisa-pulse/
   SKILL.md                     instructions Claude follows
   references/cas-import.md     getting and importing the statement
   references/daily-task-prompt.md  the morning task (value.py is embedded at setup)
-  scripts/cas_holdings.py      CAS PDF → holdings document (demat + MF folios), subtotal checks
+  scripts/cas_holdings.py      CAS PDF → holdings document (demat, MF folios, NPS), subtotal checks
   scripts/nsdl_demat.py        NSDL / CDSL demat section parser
   scripts/value.py             holdings × prices → one day's log document
   assets/shell.html            dashboard page (loads the shared indmoney-networth-log@1 package)

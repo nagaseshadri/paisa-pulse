@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Turn an NSDL / CDSL e-CAS PDF into Paisa Pulse's holdings/<member> document.
 
-  pip install --break-system-packages -q casparser      # also installs pdfminer.six
+  pip install --break-system-packages -q pypdf
   CAS_PASSWORD='<password>' python3 cas_holdings.py CAS.pdf --member me --out holdings_me.json
   unset CAS_PASSWORD; rm CAS.pdf
   (leave CAS_PASSWORD unset if the user attached a copy with the password already removed)
 
 Demat holdings (stocks, ETFs, REITs, demat MF units, bonds, SGBs, G-secs) come from nsdl_demat.py;
-mutual fund folios (statement-of-account units) come from casparser. Every demat section is checked
-against the statement's own "Sub Total" lines; mismatches are printed as STOP lines.
+mutual fund folios (statement-of-account units) and NPS come from this file. Text is extracted with
+pypdf, which the parser is tuned to (pdfminer and casparser 1.5 don't read this layout). Every
+section is checked against the statement's own "Sub Total"; mismatches are printed as STOP lines.
+Folios of the same scheme are merged, so folio numbers are never needed or kept.
 
 Kept: ISIN, name, symbol, kind, quantity, statement price and value, and an account label like
 "NSDL · <DP name> ••1234". Never kept: PAN, full DP or client ID, folio numbers, investor name,
@@ -28,13 +30,11 @@ TOL = 1.0   # rupees of rounding allowed per subtotal
 
 
 def extract_text(pdf, pw):
-    from pdfminer.high_level import extract_pages
-    from pdfminer.layout import LTTextContainer
-    pages = []
-    for n, page in enumerate(extract_pages(pdf, password=pw or ""), 1):
-        parts = [el.get_text() for el in page if isinstance(el, LTTextContainer)]
-        pages.append(f"=====PAGE {n}=====\n" + "".join(parts))
-    return "\n".join(pages)
+    import pypdf
+    r = pypdf.PdfReader(pdf)
+    if r.is_encrypted and not r.decrypt(pw or ""):
+        raise ValueError("incorrect password")
+    return "\n".join(f"=====PAGE {n}=====\n" + (p.extract_text() or "") for n, p in enumerate(r.pages, 1))
 
 
 def iso(d):
@@ -52,63 +52,86 @@ def period(text):
 
 def kind_of(r):
     s, n = r["section"], (r.get("name") or "").upper()
-    if s == "equity" and re.search(r"\bREIT\b|INVIT|INFRASTRUCTURE INVESTMENT TRUST|REAL ESTATE INVESTMENT", n):
+    if s in ("equity", "demat_mf") and re.search(r"\bREIT\b|INVIT|INFRASTRUCTURE INVESTMENT TRUST|REAL ESTATE INVESTMENT", n):
         return "reit"
     if s in ("equity", "demat_mf") and re.search(r"\bETF\b|BEES\b|EXCHANGE TRADED", n):
         return "etf"
     return s
 
 
-def folios(pdf, pw, demat_isins, warnings):
-    """Mutual fund folios via casparser; schema-tolerant. Units already counted in demat are skipped."""
-    try:
-        import casparser
-        data = casparser.read_cas_pdf(pdf, pw or "")
-        if hasattr(data, "model_dump"):
-            data = data.model_dump(by_alias=True, mode="json")
-        data = json.loads(json.dumps(data, default=str))
-    except Exception as e:  # noqa: BLE001
-        warnings.append(f"casparser could not read the mutual fund folios ({type(e).__name__}); folios left out")
-        return []
-    out, seen = [], set()
+NUM = r"-?[\d,]+\.\d+"
+FOLIO_ROW = re.compile(r"^(?P<name>.*?)\s*\S+\s+(?P<units>" + NUM + r")\s+" + NUM + r"\s+(?P<cost>" + NUM + r")\s+(?P<nav>" + NUM + r")\s+(?P<value>" + NUM + r")\s+" + NUM + r"$")
+NPS_ROW = re.compile(r"^(?P<name>[A-Z].*?)\s+(?P<units>" + NUM + r")\s+(?P<nav>" + NUM + r")\s+(?P<value>" + NUM + r")$")
+f_ = lambda x: float(x.replace(",", ""))
 
-    def num(d, *keys):
-        for k in keys:
-            v = d.get(k)
-            if isinstance(v, (int, float)) or (isinstance(v, str) and re.fullmatch(r"-?[\d.]+", v)):
-                return float(v)
-        return None
 
-    def walk(x, in_demat=False):
-        if isinstance(x, dict):
-            t = str(x.get("type") or x.get("account_type") or "").upper()
-            demat = in_demat or t in ("NSDL", "CDSL")
-            isin = x.get("isin")
-            units = num(x, "units", "balance", "close", "num_units", "closing_balance")
-            if isinstance(isin, str) and re.fullmatch(r"INF[A-Z0-9]{9}", isin) and units and not demat:
-                nav = num(x, "nav", "price")
-                val = num(x, "value", "market_value", "valuation")
-                if isinstance(x.get("valuation"), dict):
-                    nav = nav or num(x["valuation"], "nav"); val = val or num(x["valuation"], "value")
-                key = (isin, round(units, 3))
-                if isin not in demat_isins and key not in seen:
-                    seen.add(key)
-                    out.append({"isin": isin, "name": str(x.get("scheme") or x.get("name") or "")[:120], "kind": "mf",
-                                "qty": units, "cas_price": nav, "cas_value": val, "account": "Mutual fund folios"})
-                return
-            for v in x.values():
-                walk(v, demat)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v, in_demat)
-    walk(data)
-    return out
+def section(text, start, stop="Sub Total"):
+    """Lines from the first `start` heading up to its Sub Total; returns (lines, subtotal or None)."""
+    i = text.find(start)
+    if i < 0:
+        return [], None
+    out = []
+    for l in text[i + len(start):].splitlines():
+        l = l.strip()
+        m = re.match(r"^Sub Total\s+(" + NUM + r")$", l)
+        if m:
+            return out, f_(m.group(1))
+        out.append(l)
+    return out, None
+
+
+def parse_folios(text, warnings):
+    """Mutual Fund Folios (F): one row per folio, merged per scheme. Folio numbers are dropped here."""
+    lines, sub = section(text, "ISIN UCC ISIN Description Folio No.")
+    if not lines:
+        return [], None
+    rows, cur = [], None
+    for l in lines:
+        if re.fullmatch(r"(IN[A-Z0-9]{10}|UNCLAIM\w*)", l):
+            cur = {"isin": l, "parts": []}
+            continue
+        if cur is None or not l.isascii():
+            continue
+        if not cur["parts"] and re.fullmatch(r"[A-Z0-9 ]{6,}", l) and not re.search(r"[a-z]", l) and len(cur["parts"]) == 0 and (l == "NOT AVAILABLE" or re.fullmatch(r"[A-Z]{2,}\d+|[A-Z0-9]{6,12}", l)):
+            continue  # UCC code
+        m = FOLIO_ROW.match(l)
+        if m:
+            name = " ".join(cur["parts"] + [m.group("name")]).strip()
+            rows.append({"isin": cur["isin"], "name": name, "units": f_(m.group("units")), "cost": f_(m.group("cost")),
+                         "nav": f_(m.group("nav")), "value": f_(m.group("value"))})
+            cur = None
+        else:
+            cur["parts"].append(l)
+    merged = {}
+    for r in rows:
+        real = bool(re.fullmatch(r"IN[A-Z0-9]{10}", r["isin"]))
+        key = r["isin"] if real else "UNCLAIMED:" + r["name"]
+        m = merged.setdefault(key, {"isin": r["isin"] if real else None, "name": re.sub(r"\s+", " ", r["name"])[:120], "kind": "mf",
+                                    "qty": 0.0, "cas_price": r["nav"], "cas_value": 0.0, "cas_cost": 0.0, "account": "Mutual fund folios"})
+        m["qty"] = round(m["qty"] + r["units"], 4); m["cas_value"] = round(m["cas_value"] + r["value"], 2); m["cas_cost"] = round(m["cas_cost"] + r["cost"], 2)
+        if not real:
+            m["note"] = "no ISIN (unclaimed redemption plan); kept at statement value"
+    items = list(merged.values())
+    if any(not i["isin"] for i in items):
+        warnings.append("unclaimed redemption plan(s) have no ISIN, so they stay at the statement value until the next statement")
+    return items, sub
+
+
+def parse_nps(text):
+    lines, sub = section(text, "National Pension System (NPS) Holding Details")
+    items = []
+    for l in lines:
+        m = NPS_ROW.match(l)
+        if m and "PRAN" not in l:
+            items.append({"isin": None, "name": m.group("name")[:120], "kind": "nps", "qty": f_(m.group("units")),
+                          "cas_price": f_(m.group("nav")), "cas_value": f_(m.group("value")), "account": "NPS",
+                          "note": "NPS NAVs aren't in the price service yet; kept at statement value"})
+    return items, sub
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf"); ap.add_argument("--member", required=True); ap.add_argument("--out", required=True)
-    ap.add_argument("--no-folios", action="store_true", help="skip casparser (demat only)")
     ap.add_argument("--dump-text", help="debug only: write the extracted text here")
     a = ap.parse_args()
     pw = os.environ.get("CAS_PASSWORD")
@@ -129,16 +152,19 @@ def main():
     for r in recs:
         got[(r["depository"], r["section"])] += r["value"] or 0
     for dep, sec, v in subs:
-        want[(dep, sec)] += v
+        if dep and sec:
+            want[(dep, sec)] += v
     checks = []
     for k in sorted(set(got) | set(want), key=str):
-        ok = abs(got[k] - want[k]) <= TOL * max(1, sum(1 for s in subs if (s[0], s[1]) == k))
+        ok = abs(got[k] - want[k]) <= TOL * max(1, sum(1 for x in subs if (x[0], x[1]) == k))
         checks.append({"depository": k[0], "section": k[1], "parsed": round(got[k], 2), "statement": round(want[k], 2), "ok": ok})
         if not ok:
             print(f"STOP: {k[0]} {k[1]} parsed ₹{got[k]:,.2f} but the statement's subtotal is ₹{want[k]:,.2f}")
-    bad = [r for r in recs if r["qty"] is None or r["value"] is None]
-    for r in bad:
-        warnings.append(f"incomplete row for {r['isin']} ({r.get('name') or '?'}); kept at statement value")
+    for r in recs:
+        if r["qty"] is None and r.get("price") and r.get("value"):
+            r["qty"] = round(r["value"] / r["price"], 3)   # e.g. ELSS rows with a "locked-in" line
+        if r["qty"] is None or r["value"] is None:
+            warnings.append(f"incomplete row for {r['isin']} ({r.get('name') or '?'}); kept at statement value")
 
     f, t = period(text)
     items = []
@@ -149,8 +175,14 @@ def main():
         if r.get("symbol"):
             it["symbol"], it["exchange"] = r["symbol"], r["exchange"]
         items.append(it)
-    if not a.no_folios:
-        items += folios(a.pdf, pw, {r["isin"] for r in recs}, warnings)
+    for label, (extra, sub) in (("folios", parse_folios(text, warnings)), ("nps", parse_nps(text))):
+        items += extra
+        if extra or sub is not None:
+            got_v = round(sum(i["cas_value"] for i in extra), 2)
+            ok = sub is not None and abs(got_v - sub) <= TOL
+            checks.append({"depository": "-", "section": label, "parsed": got_v, "statement": sub, "ok": ok})
+            if not ok:
+                print(f"STOP: {label} parsed ₹{got_v:,.2f} but the statement's subtotal is {sub}")
     for it in items:
         it["cas_date"] = t
 

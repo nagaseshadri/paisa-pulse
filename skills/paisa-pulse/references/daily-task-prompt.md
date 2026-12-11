@@ -24,11 +24,11 @@ MEMBERS (holdings document, manual document -> day document):
    - If a member has no holdings document, skip them and note "ACTION NEEDED: <name> has no CAS statement in Paisa Pulse yet".
 
 3. **Get prices.**
-   - Collect every distinct `isin` in all members' `items`.
-   - In groups of at most 50, WebFetch `https://nagarajanseshadri.com/networth-log/prices?isin=<ISINs separated by commas>` with the prompt: "Return the full response text exactly as it is, every line, with no summary and no commentary."
-   - Append each response to `prices.txt`.
-   - A response line ends "# N of M found". If a group fails, or its line count is short of what it asked for, wait 30 seconds (`sleep 30`) and try that group once more.
-   - If it still fails, carry on. The script keeps yesterday's price, or else the statement's price, and says so.
+   - Collect every distinct `isin` in all members' `items` (skip null ones).
+   - In groups of at most 7 (longer addresses are refused), WebFetch `https://nagarajanseshadri.com/networth-log/prices?isin=<ISINs separated by commas>` with the prompt: "Return the full response text exactly as it is, every line, with no summary and no commentary."
+   - Fetch one group at a time, never several at once: the fetch service limits visits to one site.
+   - Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
+   - If a group fails or is rate-limited, wait 20 seconds (`sleep 20`) and try it once more. If it still fails, carry on: the script keeps yesterday's price, or else the statement's price, and says so.
    - Send nothing but ISINs: no names, amounts or quantities.
 
 4. **Value each member.** Write `value.py` (below) to the workspace exactly as given, then for each member run:

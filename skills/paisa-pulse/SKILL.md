@@ -6,8 +6,7 @@ description: Your net worth, every morning, without INDmoney. Reads holdings fro
 # Paisa Pulse
 
 Your net worth, every morning. Holdings come from the user's own CAS (Consolidated Account
-Statement) from NSDL / CDSL. Mutual fund folios are included, or come from CAMS / KFintech when
-the user has no demat. Every morning a scheduled task values them at public closing prices and
+Statement) from NSDL / CDSL. Mutual fund folios and NPS are included. Every morning a scheduled task values them at public closing prices and
 saves one snapshot per person to a private dashboard. No broker or aggregator login is needed.
 Pairs with **Paisa Trail** (spending from bank statements).
 
@@ -46,7 +45,7 @@ Check silently before starting. If something is missing, say what in one line an
 
 - **Artifact tool with a database**: publish a page, declare capabilities, and use `db_get` / `db_write` / `db_list` / `list_artifacts`.
 - **Scheduling tool**: `create_trigger` / `update_trigger` / `list_triggers`. Without it, build the dashboard and log today, then say the daily run can't be scheduled from here.
-- **A shell with pip**, to read the PDF with casparser and pdfminer.
+- **A shell with pip**, to read the PDF with pypdf.
 - **WebFetch**, to get the prices.
 
 ## Setup

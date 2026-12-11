@@ -36,7 +36,7 @@ Never open those sites or submit a form yourself; the user does it.
 
 ## 2. Read it
 
-1. `pip install --break-system-packages -q casparser`. This also brings pdfminer.six. If pip is blocked, say the statement can't be read in this session and stop.
+1. `pip install --break-system-packages -q pypdf`. If pip is blocked, say the statement can't be read in this session and stop. (casparser and pdfminer don't read the NSDL layout; the scripts use pypdf only.)
 2. Copy `scripts/cas_holdings.py` and `scripts/nsdl_demat.py` from this skill into the workspace.
 3. Run it:
    ```
@@ -55,8 +55,9 @@ Show the script's summary as a short table:
 - "Subtotals: all match"
 
 Point out any WARNING lines in plain words, for example:
-- mutual fund folios that couldn't be read: they are left out, so the user can attach a CAMS / KFintech statement as well
+- unclaimed redemption plans and NPS schemes have no ISIN: they stay at the statement value until the next statement
 - incomplete rows, which are kept at the statement value
+- the statement is as of month end: SIPs and trades since then appear with the next statement
 
 Ask the user to confirm before saving.
 
@@ -68,8 +69,8 @@ Write `holdings/<member id>` with db_write `set`. Do a db_get first, and use `if
 {"member", "version": "0.1",
  "statement": {"source": "NSDL"|"CDSL"|"CDSL+NSDL"|"CAMS/KFintech", "from", "to"},
  "imported": "<ISO +05:30>", "accounts": ["NSDL · <DP> ••1234", "Mutual fund folios"],
- "items": [{"isin", "name", "kind": "equity"|"etf"|"reit"|"demat_mf"|"mf"|"bond"|"sgb"|"gsec",
-            "qty", "cas_price", "cas_value", "cas_date", "account", "symbol"?, "exchange"?}],
+ "items": [{"isin", "name", "kind": "equity"|"etf"|"reit"|"demat_mf"|"mf"|"bond"|"sgb"|"gsec"|"nps", "isin": null for NPS and unclaimed plans,
+            "qty", "cas_price", "cas_value", "cas_cost"? (folios), "cas_date", "account", "symbol"?, "exchange"?, "note"?}],
  "checks": [{"depository", "section", "parsed", "statement", "ok"}], "warnings": [...]}
 ```
 

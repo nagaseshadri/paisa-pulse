@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Parse demat holdings (equities, demat MFs/ETFs/REITs, corporate bonds, SGBs) from NSDL e-CAS text.
 
-Input: text extracted page by page from the (unlocked) NSDL CAS PDF. casparser 1.4.1 reads only the
-mutual fund folios from this layout, so this fills the demat part. Checked against each "Sub Total".
-Matched every subtotal of a real October 2026 statement (NSDL and CDSL layouts).
+Input: text extracted page by page from the (unlocked) NSDL CAS PDF. cas_holdings.py reads the mutual
+fund folios and NPS; this reads the demat part. Checked against each "Sub Total".
+Matched every subtotal of real October and November 2026 statements (NSDL and CDSL layouts),
+with text from pypdf; pdfminer and pdftotext's default mode lay the rows out differently.
 
 Usage: python3 nsdl_demat.py cas_text.txt [--out demat.json]
 Normally called from cas_holdings.py, which extracts the text and never writes it to disk.
@@ -50,7 +51,7 @@ def parse(text):
             totals.append((acct['depository'], acct['dp'], nums(l)[-1]))
             acct = None; sec = None
         if re.match(r'^Mutual Fund Folios\b', l) and 'Folios (F)' not in l and acct:
-            acct = None  # folio section (handled by casparser) follows the demat accounts
+            acct = None  # folio section (read by cas_holdings.py) follows the demat accounts
         mm = ISIN.match(l)
         if mm and acct and sec:
             isin, rest = mm.group(1), mm.group(2)

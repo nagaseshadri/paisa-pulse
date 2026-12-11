@@ -54,6 +54,23 @@ def test_tolerant_price_lines():
     assert p == {"INE000A01011": (110.0, "2026-12-10", "nse")}
 
 
+def test_reworded_price_lines():
+    # WebFetch sometimes restates the response instead of returning it verbatim
+    text = ("- INE000A01011: 1,872.60 (NSE, 2026-12-11)\n2. INF000B01022: 21.5\n"
+            "It lists INE000C01033 at 3225, INE000D01044 at 118.49, and INE000E01055 -.")
+    p = value.read_prices(text)
+    assert p["INE000A01011"] == (1872.6, "2026-12-11", "nse")
+    assert p["INF000B01022"] == (21.5, None, "web")
+    assert p["INE000C01033"][0] == 3225.0 and p["INE000D01044"][0] == 118.49
+    assert "INE000E01055" not in p
+
+
+def test_items_without_isin_keep_statement_value():
+    h = {"items": [{"isin": None, "name": "Example Pension Scheme E", "kind": "nps", "qty": 10, "cas_price": 50.0, "cas_value": 500.0}]}
+    d = value.build(h, {}, "2026-12-11", "x")
+    assert d["nps"] == 500.0 and d["pricing"]["missing"] == []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
