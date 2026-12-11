@@ -1,0 +1,16 @@
+# Personal data: never commit
+private/
+data/
+statements/
+*.pdf
+*.txt
+!tests/fixtures/*.txt
+demat.json
+holdings_*.json
+day_*.json
+
+# Build output
+dist/
+__pycache__/
+*.pyc
+.DS_Store

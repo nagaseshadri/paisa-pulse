@@ -1,0 +1,12 @@
+{
+  "name": "paisa-pulse",
+  "owner": { "name": "Nagarajan Seshadri", "url": "https://nagarajanseshadri.com" },
+  "plugins": [
+    {
+      "name": "paisa-pulse",
+      "source": "./",
+      "description": "Your net worth, every morning: holdings from your NSDL/CDSL CAS statement valued at public NSE/BSE closing prices and AMFI NAVs, logged to a private dashboard.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Value one person's CAS holdings at public closing prices; print that day's log document.
+
+The morning task embeds this file in its prompt, so keep it standard-library only and short.
+
+  python3 value.py holdings.json prices.txt --date 2026-12-11 --now 2026-12-11T08:40:00+05:30 \
+      [--manual manual.json] [--prev prev_day.json] > day.json
+
+holdings.json  the data of the dashboard's holdings/<member> document (from cas_holdings.py)
+prices.txt     the text returned by /networth-log/prices (lines "ISIN price date source" or "ISIN -");
+               several responses can be concatenated; anything else in the file is ignored
+manual.json    optional data of manual/<member>: other assets and loans the user entered
+prev_day.json  optional: the previous logged day, to keep yesterday's price when a price looks wrong
+
+The output has the same fields as the INDmoney net worth log, so the shared dashboard reads it.
+A summary for the task's message goes to stderr.
+"""
+import argparse, json, re, sys
+
+VERSION = "0.1.0"
+BUCKET = {"equity": "stock", "etf": "stock", "reit": "stock", "demat_mf": "mf", "mf": "mf",
+          "bond": "bond", "sgb": "bond", "gsec": "bond"}
+MANUAL = {"bank": "sa", "nps": "nps", "vehicle": "vehicle"}   # every other manual kind counts as "other"
+LINE = re.compile(r"^`*\s*(IN[A-Z0-9]{10})\s+(-|\d[\d.]*)(?:\s+(\d{4}-\d{2}-\d{2}|-))?(?:\s+(nse|bse|amfi))?\b")
+JUMP = 0.5   # a market price more than 50% away from the statement / last price is not trusted
+
+
+def read_prices(text):
+    out = {}
+    for line in text.splitlines():
+        m = LINE.match(line.strip())
+        if m and m.group(2) != "-":
+            out[m.group(1)] = (float(m.group(2)), m.group(3) if m.group(3) not in (None, "-") else None, m.group(4) or "?")
+    return out
+
+
+def value_items(items, prices, prev):
+    rows, notes = [], {"missing": [], "suspect": []}
+    last = {r["isin"]: r for r in (prev or {}).get("holdings", [])}
+    for it in items:
+        isin, qty = it["isin"], it.get("qty") or 0
+        ref = it.get("cas_price")
+        p = prices.get(isin)
+        price, date, src = (p if p else (None, None, None))
+        if price is not None and ref and abs(price / ref - 1) > JUMP and not (isin in last and last[isin].get("src") in ("nse", "bse", "amfi") and abs(price / last[isin]["price"] - 1) <= JUMP):
+            notes["suspect"].append(it.get("name") or isin)
+            price = None
+        if price is None:
+            if isin in last and last[isin].get("price") and last[isin].get("src") != "cas":
+                price, date, src = last[isin]["price"], last[isin].get("date"), last[isin]["src"] + "-held"
+            else:
+                price, date, src = ref, it.get("cas_date"), "cas"
+            if p is None:
+                notes["missing"].append(it.get("name") or isin)
+        val = round(qty * price, 2) if price is not None else (it.get("cas_value") or 0)
+        rows.append({"isin": isin, "name": (it.get("name") or "")[:60], "kind": it["kind"], "qty": qty,
+                     "price": price, "date": date, "src": src, "value": val})
+    return rows, notes
+
+
+def build(h, prices, date, now, manual=None, prev=None):
+    rows, notes = value_items(h.get("items", []), prices, prev)
+    b = {k: 0.0 for k in ("mf", "bond", "stock", "us_stock", "nps", "sa", "vehicle", "other")}
+    for r in rows:
+        b[BUCKET.get(r["kind"], "other")] += r["value"]
+    m = manual or {}
+    sa_accounts = []
+    for a in m.get("assets", []):
+        k = MANUAL.get(a.get("kind"), "other")
+        b[k] += a.get("value") or 0
+        if k == "sa":
+            sa_accounts.append({"name": a.get("name"), "balance": a.get("value") or 0})
+    loans = [{"lender": l.get("lender"), "type": l.get("type"), "balance": l.get("balance") or 0} for l in m.get("loans", [])]
+    cards = [{"name": c.get("name"), "due": c.get("due") or 0} for c in m.get("cards", [])]
+    home = sum(l["balance"] for l in loans if "home" in (l["type"] or "").lower() or "housing" in (l["type"] or "").lower())
+    liab = sum(l["balance"] for l in loans) + sum(c["due"] for c in cards)
+    assets = round(sum(b.values()), 2)
+    dates = sorted(r["date"] for r in rows if r["date"] and r["src"] in ("nse", "bse", "amfi"))
+    doc = {"date": date, "captured_at": now, "source": "Paisa Pulse: CAS holdings x public prices",
+           "net_worth": round(assets - liab, 2), "assets": assets, "invested": None,
+           "liabilities": round(liab, 2), "home_loan": round(home, 2), "credit_card_due": round(sum(c["due"] for c in cards), 2),
+           "loans": loans, "cards": cards, **{k: round(v, 2) for k, v in b.items()}, "sa_accounts": sa_accounts,
+           "holdings": rows,
+           "pricing": {"version": VERSION, "statement_to": (h.get("statement") or {}).get("to"),
+                       "latest_price_date": dates[-1] if dates else None, "priced": sum(r["src"] in ("nse", "bse", "amfi") for r in rows),
+                       "held": sum(r["src"].endswith("-held") for r in rows), "statement_price": sum(r["src"] == "cas" for r in rows),
+                       "missing": notes["missing"][:20], "suspect": notes["suspect"][:20]}}
+    if m:
+        doc["manual_as_of"] = m.get("updated")
+    return doc
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("holdings"); ap.add_argument("prices")
+    ap.add_argument("--date", required=True); ap.add_argument("--now", required=True)
+    ap.add_argument("--manual"); ap.add_argument("--prev")
+    a = ap.parse_args()
+    load = lambda p: json.load(open(p)) if p else None
+    doc = build(load(a.holdings), read_prices(open(a.prices).read()), a.date, a.now, load(a.manual), load(a.prev))
+    json.dump(doc, sys.stdout, separators=(",", ":"))
+    p = doc["pricing"]
+    print(f"net_worth {doc['net_worth']} | priced {p['priced']}, held from yesterday {p['held']}, statement price {p['statement_price']}"
+          f" | latest price {p['latest_price_date']} | statement to {p['statement_to']}"
+          + (f" | suspect: {', '.join(p['suspect'])}" if p["suspect"] else ""), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
