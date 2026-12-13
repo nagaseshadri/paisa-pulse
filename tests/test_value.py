@@ -76,6 +76,23 @@ def test_codes_match_price_service():
     assert [value.code(i) for i in ("INE742F01042", "IN0020190461", "INF846K01J46", "INE009A01021")] == ["p2nd", "73wr", "eq84", "eh59"]
 
 
+def test_plan_uses_distinct_parameter_names(tmp=None):
+    import io, json, os, tempfile, contextlib
+    d = tempfile.mkdtemp()
+    h = os.path.join(d, "h.json")
+    json.dump({"items": [{"isin": f"INE{i:04d}A0101"} for i in range(50)]}, open(h, "w"))
+    cwd = os.getcwd(); os.chdir(d)
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            value.plan([h])
+    finally:
+        os.chdir(cwd)
+    urls = out.getvalue().split()
+    assert len(urls) == 2 and "&c2=" in urls[0] and "&c=" not in urls[0]
+    assert all(len(u) <= 240 for u in urls)
+
+
 def test_code_reply_lines_are_read():
     text = "# Net Worth Log prices\nINE000A01011 110 2026-12-10 nse\nINE999Z01099 5 2026-12-10 nse\n# 2 of 2 codes found\n"
     p = value.read_prices(text)

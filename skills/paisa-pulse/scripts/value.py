@@ -57,7 +57,9 @@ def plan(paths):
     open("isins.txt", "w").write("\n".join(isins) + "\n")
     codes = sorted({code(i) for i in isins})
     params = ["".join(codes[k:k + CODES_PER_PARAM]) for k in range(0, len(codes), CODES_PER_PARAM)]
-    urls = [PRICES_URL + "?" + "&".join("c=" + p for p in params[k:k + PARAMS_PER_URL]) for k in range(0, len(params), PARAMS_PER_URL)]
+    # distinct names (c, c2): WebFetch passes on only the first of several parameters with the same name
+    urls = [PRICES_URL + "?" + "&".join(f"c{j + 1 if j else ''}={p}" for j, p in enumerate(params[k:k + PARAMS_PER_URL]))
+            for k in range(0, len(params), PARAMS_PER_URL)]
     for u in urls:
         print(u)
     print(f"# {len(isins)} ISINs in isins.txt; {len(codes)} codes in {len(urls)} addresses", file=sys.stderr)
