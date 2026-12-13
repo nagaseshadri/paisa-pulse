@@ -71,6 +71,18 @@ def test_items_without_isin_keep_statement_value():
     assert d["nps"] == 500.0 and d["pricing"]["missing"] == []
 
 
+def test_codes_match_price_service():
+    # same values as the JavaScript code() in the price service (mysite/netlify/lib/nwprices.mjs)
+    assert [value.code(i) for i in ("INE742F01042", "IN0020190461", "INF846K01J46", "INE009A01021")] == ["p2nd", "73wr", "eq84", "eh59"]
+
+
+def test_code_reply_lines_are_read():
+    text = "# Net Worth Log prices\nINE000A01011 110 2026-12-10 nse\nINE999Z01099 5 2026-12-10 nse\n# 2 of 2 codes found\n"
+    p = value.read_prices(text)
+    d = value.build(H, p, "2026-12-11", "x")   # INE999Z01099 shares a code with nothing held: ignored
+    assert {r["isin"] for r in d["holdings"]} == {i["isin"] for i in H["items"]}
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -23,15 +23,13 @@ MEMBERS (holdings document, manual document -> day document):
    - Save each one's data as JSON in the workspace: `holdings_<id>.json`, `manual_<id>.json`, `prev_<id>.json`.
    - If a member has no holdings document, skip them and note "ACTION NEEDED: <name> has no CAS statement in Paisa Pulse yet".
 
-3. **Get prices.**
-   - Collect every distinct `isin` in all members' `items` (skip null ones).
-   - In groups of at most 7 (longer addresses are refused), WebFetch `https://nagarajanseshadri.com/networth-log/prices?isin=<ISINs separated by commas>` with the prompt: "Return the full response text exactly as it is, every line, with no summary and no commentary."
-   - Fetch one group at a time, never several at once: the fetch service limits visits to one site.
-   - Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
-   - If a group fails or is rate-limited, wait 20 seconds (`sleep 20`) and try it once more. If it still fails, carry on: the script keeps yesterday's price, or else the statement's price, and says so.
-   - Send nothing but ISINs: no names, amounts or quantities.
+3. **Get prices.** Write `value.py` (below) to the workspace exactly as given. Then run `python3 value.py plan holdings_*.json`. It writes `isins.txt` and prints one or more short-code addresses.
+   - **Direct request first.** Run `curl -sf -m 30 --data-binary @isins.txt https://nagarajanseshadri.com/networth-log/prices > prices.txt`. If it succeeds and `prices.txt` ends with a line "# N of M found", prices are done; skip to step 4.
+   - **Otherwise use the short-code addresses.** WebFetch each address that the plan step printed, one at a time and never several at once, with the prompt: "Return the full response text exactly as it is, every line, with no summary and no commentary." Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
+   - If an address fails or is rate-limited, wait 20 seconds (`sleep 20`) and try it once more. If it still fails, carry on: the script keeps yesterday's price, or else the statement's price, and says so.
+   - Only ISINs or their codes leave the workspace: no names, amounts or quantities.
 
-4. **Value each member.** Write `value.py` (below) to the workspace exactly as given, then for each member run:
+4. **Value each member.** For each member run:
    `python3 value.py holdings_<id>.json prices.txt --date <today YYYY-MM-DD, Asia/Kolkata> --now <now, ISO 8601 +05:30> [--manual manual_<id>.json] [--prev prev_<id>.json] > day_<id>.json`
    - Its stderr line is that member's summary.
    - Never edit the numbers it produces, and never estimate a price yourself.

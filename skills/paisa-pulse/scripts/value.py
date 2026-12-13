@@ -3,6 +3,10 @@
 
 The morning task embeds this file in its prompt, so keep it standard-library only and short.
 
+  python3 value.py plan holdings_me.json [holdings_ravi.json ...]
+      writes isins.txt (every ISIN held, for the direct request) and prints the short-code
+      addresses to read with WebFetch when the direct request isn't allowed
+
   python3 value.py holdings.json prices.txt --date 2026-12-11 --now 2026-12-11T08:40:00+05:30 \
       [--manual manual.json] [--prev prev_day.json] > day.json
 
@@ -27,6 +31,33 @@ PRICE = re.compile(r"\b(IN[A-Z0-9]{10})\b[^0-9A-Z\n]{0,8}?(?:(-)(?![\d])|(\d+(?:
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SRC = re.compile(r"\b(nse|bse|amfi)\b", re.I)
 JUMP = 0.5   # a market price more than 50% away from the statement / last price is not trusted
+
+
+PRICES_URL = "https://nagarajanseshadri.com/networth-log/prices"
+CODES_PER_URL = 30
+
+
+def code(isin):
+    """4-character code for an ISIN: FNV-1a (32-bit) mod 36^4, base 36. Same as the price service's code()."""
+    h = 0x811C9DC5
+    for ch in isin.encode():
+        h = ((h ^ ch) * 0x01000193) & 0xFFFFFFFF
+    h %= 36 ** 4
+    out = ""
+    for _ in range(4):
+        h, r = divmod(h, 36)
+        out = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + out
+    return out
+
+
+def plan(paths):
+    isins = sorted({it["isin"] for p in paths for it in json.load(open(p)).get("items", [])
+                    if it.get("isin") and re.fullmatch(r"IN[A-Z0-9]{10}", it["isin"])})
+    open("isins.txt", "w").write("\n".join(isins) + "\n")
+    codes = sorted({code(i) for i in isins})
+    for k in range(0, len(codes), CODES_PER_URL):
+        print(f"{PRICES_URL}?c={''.join(codes[k:k + CODES_PER_URL])}")
+    print(f"# {len(isins)} ISINs in isins.txt; {len(codes)} codes in {-(-len(codes) // CODES_PER_URL)} addresses", file=sys.stderr)
 
 
 def read_prices(text):
@@ -97,6 +128,8 @@ def build(h, prices, date, now, manual=None, prev=None):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "plan":
+        return plan(sys.argv[2:])
     ap = argparse.ArgumentParser()
     ap.add_argument("holdings"); ap.add_argument("prices")
     ap.add_argument("--date", required=True); ap.add_argument("--now", required=True)
