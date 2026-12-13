@@ -25,7 +25,7 @@ MEMBERS (holdings document, manual document -> day document):
 
 3. **Get prices.** Write `value.py` (below) to the workspace exactly as given. Then run `python3 value.py plan holdings_*.json`. It writes `isins.txt` and prints one or more short-code addresses.
    - **Direct request first.** Run `curl -sf -m 30 --data-binary @isins.txt https://nagarajanseshadri.com/networth-log/prices > prices.txt`. If it succeeds and `prices.txt` ends with a line "# N of M found", prices are done; skip to step 4.
-   - **Otherwise use the short-code addresses.** WebFetch each address that the plan step printed, one at a time and never several at once, with the prompt: "Return the full response text exactly as it is, every line, with no summary and no commentary." Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
+   - **Otherwise use the short-code addresses.** WebFetch each address that the plan step printed, one at a time and never several at once, with the prompt: "List every line that starts with "IN" exactly as written, one per line. Data extraction only; no commentary." (Asking for the full page verbatim sometimes gets a summary instead of the prices.) Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
    - If an address fails or is rate-limited, wait 20 seconds (`sleep 20`) and try it once more. If it still fails, carry on: the script keeps yesterday's price, or else the statement's price, and says so.
    - Only ISINs or their codes leave the workspace: no names, amounts or quantities.
 

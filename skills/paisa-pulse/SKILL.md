@@ -25,7 +25,7 @@ This is a tracking tool, not financial advice; say so once at hand-over.
   - AMFI NAVs for mutual funds
   - It is refreshed at 19:00, 00:00 and 07:00 IST, and it receives only ISINs or 4-character codes of them.
   - The morning task first sends every ISIN in one direct request. That works only if the user has allowed `nagarajanseshadri.com` under network access in their Claude settings, which is optional; never ask them to.
-  - Otherwise it reads a few short-code addresses with WebFetch, about 30 holdings per address. WebFetch refuses addresses that list more than 7 full ISINs, which is why the codes exist.
+  - Otherwise it reads a few short-code addresses with WebFetch, 44 holdings per address. WebFetch refuses any query parameter over about 100 characters (8 full ISINs) and any address over about 250, which is why the codes exist.
 - **Morning task**: a scheduled task, by default at 8:40 am IST, built from `references/daily-task-prompt.md`. It fetches prices and runs `scripts/value.py` on each person's holdings, so the arithmetic is done in code. It then saves `days/<date>` (or `days_<id>/<date>`) in the same format as the INDmoney net worth log, plus a `holdings` list and a `pricing` block.
 - **Prices that can't be trusted.** If a price is missing, the task keeps yesterday's market price, or else the statement's price, and says so. If an exchange price is more than 50% away from the statement price, it is set aside the same way; thinly traded bonds often do this.
 - **Manual items (optional)**: `manual/<member id>` holds assets and loans the CAS doesn't show: bank balances, FDs, EPF, PPF, NPS, real estate, home loan and credit card dues. The user gives them in chat; they are added to each day as entered and never estimated.

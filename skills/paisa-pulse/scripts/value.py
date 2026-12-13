@@ -34,7 +34,8 @@ JUMP = 0.5   # a market price more than 50% away from the statement / last price
 
 
 PRICES_URL = "https://nagarajanseshadri.com/networth-log/prices"
-CODES_PER_URL = 30
+CODES_PER_PARAM = 22   # WebFetch refuses a query parameter longer than about 100 characters
+PARAMS_PER_URL = 2     # and a whole address longer than about 250
 
 
 def code(isin):
@@ -55,9 +56,11 @@ def plan(paths):
                     if it.get("isin") and re.fullmatch(r"IN[A-Z0-9]{10}", it["isin"])})
     open("isins.txt", "w").write("\n".join(isins) + "\n")
     codes = sorted({code(i) for i in isins})
-    for k in range(0, len(codes), CODES_PER_URL):
-        print(f"{PRICES_URL}?c={''.join(codes[k:k + CODES_PER_URL])}")
-    print(f"# {len(isins)} ISINs in isins.txt; {len(codes)} codes in {-(-len(codes) // CODES_PER_URL)} addresses", file=sys.stderr)
+    params = ["".join(codes[k:k + CODES_PER_PARAM]) for k in range(0, len(codes), CODES_PER_PARAM)]
+    urls = [PRICES_URL + "?" + "&".join("c=" + p for p in params[k:k + PARAMS_PER_URL]) for k in range(0, len(params), PARAMS_PER_URL)]
+    for u in urls:
+        print(u)
+    print(f"# {len(isins)} ISINs in isins.txt; {len(codes)} codes in {len(urls)} addresses", file=sys.stderr)
 
 
 def read_prices(text):
