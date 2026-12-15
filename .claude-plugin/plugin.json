@@ -1,6 +1,6 @@
 {
   "name": "paisa-pulse",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Your net worth, every morning: holdings from your NSDL/CDSL CAS statement valued at public NSE/BSE closing prices and AMFI NAVs, logged to a private dashboard.",
   "author": { "name": "Nagarajan Seshadri", "url": "https://nagarajanseshadri.com" },
   "homepage": "https://nagarajanseshadri.com",

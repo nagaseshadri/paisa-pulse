@@ -21,7 +21,7 @@ A summary for the task's message goes to stderr.
 """
 import argparse, json, re, sys
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 BUCKET = {"equity": "stock", "etf": "stock", "reit": "stock", "demat_mf": "mf", "mf": "mf",
           "bond": "bond", "sgb": "bond", "gsec": "bond", "nps": "nps"}
 MANUAL = {"bank": "sa", "nps": "nps", "vehicle": "vehicle"}   # every other manual kind counts as "other"
@@ -96,7 +96,8 @@ def value_items(items, prices, prev):
                 notes["missing"].append(it.get("name") or isin)
         val = round(qty * price, 2) if price is not None else (it.get("cas_value") or 0)
         rows.append({"isin": isin, "name": (it.get("name") or "")[:60], "kind": it["kind"], "qty": qty,
-                     "price": price, "date": date, "src": src, "value": val})
+                     "price": price, "date": date, "src": src, "value": val,
+                     "acct": (it.get("account") or "")[:48]})
     return rows, notes
 
 

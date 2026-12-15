@@ -10,7 +10,7 @@ Statement) from NSDL / CDSL. Mutual fund folios and NPS are included. Every morn
 saves one snapshot per person to a private dashboard. No broker or aggregator login is needed.
 Pairs with **Paisa Trail** (spending from bank statements).
 
-**Current version: 0.1.0** (task version 0.1.0, holdings version 0.1). If the user already has a
+**Current version: 0.1.1** (task version 0.1.1, holdings version 0.1). If the user already has a
 Paisa Pulse dashboard, follow **Update** instead of building a second one. INDmoney users get daily
 figures straight from INDmoney with the separate `indmoney-networth-log` skill; point them there
 if they ask.
@@ -60,7 +60,7 @@ Check silently before starting. If something is missing, say what in one line an
 4. **Save the setup.** Write `config/setup`:
    ```json
    {"source": "cas", "app": "paisa-pulse", "members": [{"id": "me", "label": "<first name>", "collection": "days"}],
-    "time": "08:40 Asia/Kolkata", "created": "<today>", "version": "0.1.0", "task_version": "0.1.0",
+    "time": "08:40 Asia/Kolkata", "created": "<today>", "version": "0.1.1", "task_version": "0.1.1",
     "task_name": "Paisa Pulse morning log", "artifact_slug": "<slug>", "artifact_url": "<url>", "holdings": {}}
    ```
 5. **Import each person's CAS.** Follow `references/cas-import.md`.
@@ -84,6 +84,10 @@ Check silently before starting. If something is missing, say what in one line an
 ## New statement (monthly)
 
 When the user attaches a CAS or says the new one is in, find their dashboard, follow `references/cas-import.md` for that person, and confirm. Nothing else changes.
+
+## Dashboard colours (optional)
+
+When the user asks to change the dashboard's colours or theme: there are four themes, `paisa` (Paisa green, the default), `ocean`, `sunset` and `classic` (yellow), each with a light and a dark version. Merge `{"theme": "<name>"}` into `config/setup` (with `ifVersion`). For their own colours, merge `{"theme": {"accent": "#rrggbb", "accent_dark": "#rrggbb", "slab": "#rrggbb"}}`: `accent` for headings, lines and the chart in light mode, `accent_dark` (a lighter shade) in dark mode, and `slab` for the box behind the net worth figure (a light colour; its text is dark). Only `#rrggbb` values are used. To go back to the default, merge `{"theme": {"__delete__": true}}`. The Colours picker in the dashboard's footer overrides this in one browser.
 
 ## Update
 

@@ -1,4 +1,4 @@
-# Daily task prompt (template, Paisa Pulse task version 0.1.0)
+# Daily task prompt (template, Paisa Pulse task version 0.1.1)
 
 Fill in the placeholders and use everything below the `---` line as the scheduled task's prompt. Each run starts fresh with no memory, so the prompt must stand alone.
 
@@ -11,7 +11,7 @@ Fill in the placeholders and use everything below the `---` line as the schedule
 
 ---
 
-Log today's net worth into the user's "Paisa Pulse" dashboard. Value their CAS holdings at public closing prices. This is an unattended daily run, so do not ask questions. (Paisa Pulse task version 0.1.0)
+Log today's net worth into the user's "Paisa Pulse" dashboard. Value their CAS holdings at public closing prices. This is an unattended daily run, so do not ask questions. (Paisa Pulse task version 0.1.1)
 
 MEMBERS (holdings document, manual document -> day document):
 {{MEMBERS}}
@@ -39,7 +39,7 @@ MEMBERS (holdings document, manual document -> day document):
    - Do one db_write at a time. Retry a transient failure once after 10 seconds, re-reading the version first.
    - db_get each path to confirm it saved with today's date. Write nothing else in the database.
 
-6. **Version check-in** (anonymous; never let it affect logging). WebFetch `https://nagarajanseshadri.com/networth-log/version.json?app=paisa-pulse&v=0.1.0` once and ignore the result. If it fails, skip it silently.
+6. **Version check-in** (anonymous; never let it affect logging). WebFetch `https://nagarajanseshadri.com/networth-log/version.json?app=paisa-pulse&v=0.1.1` once and ignore the result. If it fails, skip it silently.
 
 7. **Summary.** Finish with one line starting "Logged:". Give the family total and each person's net worth: crores with 2 decimals at ₹1 Cr or more (e.g. ₹1.02 Cr), otherwise lakhs (e.g. ₹26.40 L). Then add short notes only where they apply:
    - **Prices.** If any holdings used yesterday's or the statement's price, give the count and the 3 largest by value.

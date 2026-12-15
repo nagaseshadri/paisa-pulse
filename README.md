@@ -6,7 +6,7 @@ morning at public closing prices (NSE/BSE for stocks, ETFs, REITs, SGBs and bond
 fund NAVs). The result is logged to a private dashboard in your own Claude account. No broker or
 aggregator login is needed.
 
-> Status: v0.1.0. Guide: https://nagarajanseshadri.com/paisa-pulse/ · Pairs with [Paisa Trail](https://github.com/nagaseshadri/paisa-trail) (where your money goes).
+> Status: v0.1.1. Guide: https://nagarajanseshadri.com/paisa-pulse/ · Pairs with [Paisa Trail](https://github.com/nagaseshadri/paisa-trail) (where your money goes).
 > INDmoney users: see [indmoney-networth-log](https://github.com/nagaseshadri/indmoney-networth-log).
 
 ## How it works

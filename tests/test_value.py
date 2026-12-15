@@ -32,6 +32,16 @@ def test_basic():
     assert d["pricing"]["latest_price_date"] == "2026-12-10"
 
 
+def test_account_kept():
+    h = {"items": [{"isin": "INE000A01011", "name": "A", "kind": "equity", "qty": 1, "cas_price": 100, "cas_value": 100,
+                    "account": "NSDL · Example Securities ••1234"},
+                   {"isin": "INE000A01011", "name": "A", "kind": "equity", "qty": 2, "cas_price": 100, "cas_value": 200,
+                    "account": "CDSL · Other Broker ••5678"}]}
+    d = value.build(h, value.read_prices("INE000A01011 110 (NSE, 2026-12-10)\n"), "2026-12-11", "x")
+    assert [r["acct"] for r in d["holdings"]] == ["NSDL · Example Securities ••1234", "CDSL · Other Broker ••5678"]
+    assert d["stock"] == 330.0, d["stock"]
+
+
 def test_missing_uses_yesterday_then_statement():
     prev = {"holdings": [{"isin": "INE000A01011", "price": 105.0, "date": "2026-12-09", "src": "nse"}]}
     d = value.build(H, value.read_prices("INE000A01011 -\n"), "2026-12-11", "x", prev=prev)
