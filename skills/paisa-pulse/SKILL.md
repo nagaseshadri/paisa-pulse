@@ -10,7 +10,7 @@ Statement) from NSDL / CDSL. Mutual fund folios and NPS are included. Every morn
 saves one snapshot per person to a private dashboard. No broker or aggregator login is needed.
 Pairs with **Paisa Trail** (spending from bank statements).
 
-**Current version: 0.1.1** (task version 0.1.1, holdings version 0.1). If the user already has a
+**Current version: 0.1.2** (task version 0.1.2, holdings version 0.1). If the user already has a
 Paisa Pulse dashboard, follow **Update** instead of building a second one. INDmoney users get daily
 figures straight from INDmoney with the separate `indmoney-networth-log` skill; point them there
 if they ask.
@@ -60,7 +60,7 @@ Check silently before starting. If something is missing, say what in one line an
 4. **Save the setup.** Write `config/setup`:
    ```json
    {"source": "cas", "app": "paisa-pulse", "members": [{"id": "me", "label": "<first name>", "collection": "days"}],
-    "time": "08:40 Asia/Kolkata", "created": "<today>", "version": "0.1.1", "task_version": "0.1.1",
+    "time": "08:40 Asia/Kolkata", "created": "<today>", "version": "0.1.2", "task_version": "0.1.2",
     "task_name": "Paisa Pulse morning log", "artifact_slug": "<slug>", "artifact_url": "<url>", "holdings": {}}
    ```
 5. **Import each person's CAS.** Follow `references/cas-import.md`.

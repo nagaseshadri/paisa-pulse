@@ -1,4 +1,4 @@
-# Daily task prompt (template, Paisa Pulse task version 0.1.1)
+# Daily task prompt (template, Paisa Pulse task version 0.1.2)
 
 Fill in the placeholders and use everything below the `---` line as the scheduled task's prompt. Each run starts fresh with no memory, so the prompt must stand alone.
 
@@ -11,7 +11,7 @@ Fill in the placeholders and use everything below the `---` line as the schedule
 
 ---
 
-Log today's net worth into the user's "Paisa Pulse" dashboard. Value their CAS holdings at public closing prices. This is an unattended daily run, so do not ask questions. (Paisa Pulse task version 0.1.1)
+Log today's net worth into the user's "Paisa Pulse" dashboard. Value their CAS holdings at public closing prices. This is an unattended daily run, so do not ask questions. (Paisa Pulse task version 0.1.2)
 
 MEMBERS (holdings document, manual document -> day document):
 {{MEMBERS}}
@@ -25,7 +25,8 @@ MEMBERS (holdings document, manual document -> day document):
 
 3. **Get prices.** Write `value.py` (below) to the workspace exactly as given. Then run `python3 value.py plan holdings_*.json`. It writes `isins.txt` and prints one or more short-code addresses.
    - **Direct request first.** Run `curl -sf -m 30 --data-binary @isins.txt https://nagarajanseshadri.com/networth-log/prices > prices.txt`. If it succeeds and `prices.txt` ends with a line "# N of M found", prices are done; skip to step 4.
-   - **Otherwise use the short-code addresses.** WebFetch each address that the plan step printed, one at a time and never several at once, with the prompt: "List every line that starts with "IN" exactly as written, one per line. Data extraction only; no commentary." (Asking for the full page verbatim sometimes gets a summary instead of the prices.) Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
+   - **Otherwise use the short-code addresses.** WebFetch each address that the plan step printed, one at a time and never several at once, with the prompt: "List every line that starts with "IN" or "#" exactly as written, one per line. Data extraction only; no commentary." (Asking for the full page verbatim sometimes gets a summary instead of the prices.) Append each response to `prices.txt` exactly as returned, even if it was reworded; the script reads reworded lines too.
+   - Each response starts with a line "# Net Worth Log prices · updated … · nse <date> …". If a response is marked as a stored copy, or its nse date is older than another response's in this run, WebFetch that address once more with `&r=<4 random digits>` added at the end, and use that response instead.
    - If an address fails or is rate-limited, wait 20 seconds (`sleep 20`) and try it once more. If it still fails, carry on: the script keeps yesterday's price, or else the statement's price, and says so.
    - Only ISINs or their codes leave the workspace: no names, amounts or quantities.
 
@@ -39,7 +40,7 @@ MEMBERS (holdings document, manual document -> day document):
    - Do one db_write at a time. Retry a transient failure once after 10 seconds, re-reading the version first.
    - db_get each path to confirm it saved with today's date. Write nothing else in the database.
 
-6. **Version check-in** (anonymous; never let it affect logging). WebFetch `https://nagarajanseshadri.com/networth-log/version.json?app=paisa-pulse&v=0.1.1` once and ignore the result. If it fails, skip it silently.
+6. **Version check-in** (anonymous; never let it affect logging). WebFetch `https://nagarajanseshadri.com/networth-log/version.json?app=paisa-pulse&v=0.1.2` once and ignore the result. If it fails, skip it silently.
 
 7. **Summary.** Finish with one line starting "Logged:". Give the family total and each person's net worth: crores with 2 decimals at ₹1 Cr or more (e.g. ₹1.02 Cr), otherwise lakhs (e.g. ₹26.40 L). Then add short notes only where they apply:
    - **Prices.** If any holdings used yesterday's or the statement's price, give the count and the 3 largest by value.

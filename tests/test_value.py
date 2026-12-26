@@ -110,6 +110,22 @@ def test_code_reply_lines_are_read():
     assert {r["isin"] for r in d["holdings"]} == {i["isin"] for i in H["items"]}
 
 
+def test_addresses_are_dated_and_short(tmp=None):
+    import contextlib, io, json, os, re, tempfile
+    d = tempfile.mkdtemp(); cwd = os.getcwd(); os.chdir(d)
+    try:
+        isins = [f"INE{i:04d}A0101" for i in range(113)]
+        json.dump({"items": [{"isin": i} for i in isins]}, open("h.json", "w"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            value.plan(["h.json"])
+        urls = out.getvalue().split()
+        assert urls and all(re.search(r"&d=\d{8}$", u) for u in urls), urls
+        assert max(len(u) for u in urls) <= 240, max(len(u) for u in urls)
+    finally:
+        os.chdir(cwd)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

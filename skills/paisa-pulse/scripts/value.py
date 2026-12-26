@@ -19,9 +19,9 @@ prev_day.json  optional: the previous logged day, to keep yesterday's price when
 The output has the same fields as the INDmoney net worth log, so the shared dashboard reads it.
 A summary for the task's message goes to stderr.
 """
-import argparse, json, re, sys
+import argparse, datetime, json, re, sys
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 BUCKET = {"equity": "stock", "etf": "stock", "reit": "stock", "demat_mf": "mf", "mf": "mf",
           "bond": "bond", "sgb": "bond", "gsec": "bond", "nps": "nps"}
 MANUAL = {"bank": "sa", "nps": "nps", "vehicle": "vehicle"}   # every other manual kind counts as "other"
@@ -34,8 +34,8 @@ JUMP = 0.5   # a market price more than 50% away from the statement / last price
 
 
 PRICES_URL = "https://nagarajanseshadri.com/networth-log/prices"
-CODES_PER_PARAM = 22   # WebFetch refuses a query parameter longer than about 100 characters
-PARAMS_PER_URL = 2     # and a whole address longer than about 250
+CODES_PER_PARAM = 20   # WebFetch refuses a query parameter longer than about 100 characters
+PARAMS_PER_URL = 2     # and a whole address longer than about 250 (with room for &d=<date>)
 
 
 def code(isin):
@@ -58,7 +58,10 @@ def plan(paths):
     codes = sorted({code(i) for i in isins})
     params = ["".join(codes[k:k + CODES_PER_PARAM]) for k in range(0, len(codes), CODES_PER_PARAM)]
     # distinct names (c, c2): WebFetch passes on only the first of several parameters with the same name
-    urls = [PRICES_URL + "?" + "&".join(f"c{j + 1 if j else ''}={p}" for j, p in enumerate(params[k:k + PARAMS_PER_URL]))
+    # &d=<today>: the page reader can return a stored copy of an address it read before, so each day's addresses
+    # are new ones (the price service ignores d)
+    day = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30))).strftime("%Y%m%d")
+    urls = [PRICES_URL + "?" + "&".join(f"c{j + 1 if j else ''}={p}" for j, p in enumerate(params[k:k + PARAMS_PER_URL])) + f"&d={day}"
             for k in range(0, len(params), PARAMS_PER_URL)]
     for u in urls:
         print(u)
